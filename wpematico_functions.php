@@ -41,6 +41,70 @@ if (!class_exists('WPeMatico_functions')) {
             );
             return 0;
         }
+
+		public static function sync_grove_tags($post_id, $xpath)
+		{
+			//
+			// TAGS
+			//
+			$grove_tags = array();
+
+			$nodes = $xpath->query("//meta[@property='article:tag']");
+
+			foreach ($nodes as $node) {
+				$grove_tags[] = trim($node->getAttribute("content"));
+			}
+
+			self::rn_debug("Grove tags: " . implode(", ", $grove_tags));
+
+			$allowed_tags = array(
+				"Arts & Culture",
+				"Business & Development",
+				"Criminal Justice",
+				"Education",
+				"Environment",
+				"Government",
+				"Health & Science",
+				"People & Community",
+			);
+
+			$section_tags = array();
+
+			foreach ($grove_tags as $tag) {
+				foreach ($allowed_tags as $allowed) {
+					if (strcasecmp($tag, $allowed) === 0) {
+						$section_tags[] = $allowed;
+					}
+				}
+			}
+
+			$section_tags = array_unique($section_tags);
+
+			$current_tags = wp_get_post_terms($post_id, 'post_tag', array(
+				'fields' => 'names'
+			));
+
+			$current_tags = array_filter($current_tags, function($tag) use ($allowed_tags) {
+				foreach ($allowed_tags as $allowed) {
+					if (strcasecmp($tag, $allowed) === 0) {
+						return false;
+					}
+				}
+				return true;
+			});
+
+			$new_tags = array_merge($current_tags, $section_tags);
+
+			self::rn_debug("Applying WP tags: " . implode(", ", $section_tags));
+			self::rn_debug("Final WP tags: " . implode(", ", $new_tags));
+
+			wp_set_post_terms(
+				$post_id,
+				$new_tags,
+				'post_tag'
+			);
+		}
+
 		public static function update_existing_post($post_id, $url)
 		{
 			self::rn_debug("Updating post {$post_id}");
@@ -109,6 +173,7 @@ if (!class_exists('WPeMatico_functions')) {
 			if ($nodes->length) {
 				$image_alt = trim($nodes->item(0)->getAttribute("content"));
 			}
+			
 			//
 			// BODY
 			//
@@ -164,7 +229,8 @@ if (!class_exists('WPeMatico_functions')) {
 				'post_title' => $title,
 				'post_content' => $body,
 			));
-
+			
+			self::sync_grove_tags($post_id, $xpath);
 			self::rn_debug("Updated post {$post_id}");
 
 			return true;

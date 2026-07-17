@@ -929,6 +929,35 @@ class wpematico_campaign_fetch extends wpematico_campaign_fetch_functions {
             add_post_meta($post_id, $key, $value, true) or
                     update_post_meta($post_id, $key, $value);
         }
+        //
+        // WFSU: Sync Grove section tags
+        //
+        if (!empty($this->current_item['permalink'])) {
+
+            $html = @file_get_contents($this->current_item['permalink']);
+
+            if ($html !== false) {
+
+                libxml_use_internal_errors(true);
+
+                $dom = new DOMDocument();
+                $dom->loadHTML($html);
+
+                $xpath = new DOMXPath($dom);
+
+                WPeMatico_functions::sync_grove_tags(
+                    $post_id,
+                    $xpath
+                );
+
+            } else {
+
+                WPeMatico_functions::rn_debug(
+                    "Couldn't download page for tag sync."
+                );
+
+            }
+        }
 
         if (has_action('wpematico_inserted_post'))
             do_action('wpematico_inserted_post', $post_id, $this->campaign, $item);
