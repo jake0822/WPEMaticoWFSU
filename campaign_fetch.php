@@ -950,6 +950,30 @@ class wpematico_campaign_fetch extends wpematico_campaign_fetch_functions {
                     $xpath
                 );
 
+                $post = get_post($post_id);
+
+                if ($post) {
+
+                    // Remove the first figure already imported from Grove
+                    $content = preg_replace(
+                        '/<figure\b[^>]*>.*?<\/figure>/is',
+                        '',
+                        $post->post_content,
+                        1
+                    );
+
+                    // Prepend our rebuilt figure
+                    $content =
+                        WPeMatico_functions::build_featured_figure($xpath)
+                        . "\n\n"
+                        . $content;
+
+                    wp_update_post(array(
+                        'ID' => $post_id,
+                        'post_content' => $content
+                    ));
+                }
+
             } else {
 
                 WPeMatico_functions::rn_debug(

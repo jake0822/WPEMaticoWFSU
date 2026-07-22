@@ -41,6 +41,40 @@ if (!class_exists('WPeMatico_functions')) {
             );
             return 0;
         }
+		public static function update_featured_image($post_id, $image_url)
+		{
+			if (empty($image_url)) {
+				return;
+			}
+
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+
+			self::rn_debug("Updating featured image: " . $image_url);
+
+			$attachment_id = media_sideload_image(
+				$image_url,
+				$post_id,
+				null,
+				'id'
+			);
+
+			if (is_wp_error($attachment_id)) {
+				self::rn_debug(
+					"Featured image failed: " .
+					$attachment_id->get_error_message()
+				);
+				return;
+			}
+
+			set_post_thumbnail($post_id, $attachment_id);
+
+			self::rn_debug(
+				"Featured image updated. Attachment ID: " .
+				$attachment_id
+			);
+		}
 
 		public static function sync_grove_tags($post_id, $xpath)
 		{
@@ -66,6 +100,20 @@ if (!class_exists('WPeMatico_functions')) {
 				"Government",
 				"Health & Science",
 				"People & Community",
+
+				//county tags
+				"Calhoun County",
+				"Franklin County",
+				"Gadsden County",
+				"Gulf County",
+				"Jackson County",
+				"Jefferson County",
+				"Leon County",
+				"Liberty County",
+				"Madison County",
+				"Taylor County",
+				"Wakulla County",
+
 			);
 
 			$section_tags = array();
@@ -103,6 +151,105 @@ if (!class_exists('WPeMatico_functions')) {
 				$new_tags,
 				'post_tag'
 			);
+		}
+		public static function build_featured_figure($xpath)
+		{
+			//
+			// IMAGE
+			//
+			$image = "";
+			$image_alt = "";
+
+			$nodes = $xpath->query("//meta[@property='og:image']");
+			if ($nodes->length) {
+				$image = trim($nodes->item(0)->getAttribute("content"));
+			}
+
+			$nodes = $xpath->query("//meta[@property='og:image:alt']");
+			if ($nodes->length) {
+				$image_alt = trim($nodes->item(0)->getAttribute("content"));
+			}
+
+			//
+			// CREDIT
+			//
+			$credit = "";
+
+			$nodes = $xpath->query("//div[contains(concat(' ', normalize-space(@class), ' '), ' Figure-credit ')]");
+
+			if ($nodes->length) {
+				$credit = trim($nodes->item(0)->textContent);
+			}
+
+			//
+			// SOURCE
+			//
+			$source = "";
+
+			$nodes = $xpath->query("//div[contains(concat(' ', normalize-space(@class), ' '), ' Figure-source ')]");
+
+			if ($nodes->length) {
+				$source = trim($nodes->item(0)->textContent);
+			}
+
+			//
+			// CAPTION
+			//
+			$caption = "";
+
+			$nodes = $xpath->query("//figcaption[contains(concat(' ', normalize-space(@class), ' '), ' Figure-caption ')]");
+
+			if ($nodes->length) {
+				$caption = trim($nodes->item(0)->textContent);
+			}
+
+			self::rn_debug("Figure Caption: " . $caption);
+			self::rn_debug("Figure Credit: " . $credit);
+			self::rn_debug("Figure Source: " . $source);
+			self::rn_debug("Credit: [" . $credit . "]");
+			self::rn_debug("Source: [" . $source . "]");
+
+			if (empty($image)) {
+				return "";
+			}
+
+			$html  = '<figure class="wp-block-image" style="margin-bottom:1.5em;">';
+
+			$html .= '<img src="' . esc_url($image) . '" alt="' . esc_attr($image_alt) . '">';
+
+			$html .= '</figure>';
+
+			if (!empty($caption) || !empty($credit) || !empty($source)) {
+
+				$html .= '<div class="grove-photo-meta">';
+
+				if (!empty($credit) || !empty($source)) {
+
+					$credit_line = trim($credit);
+
+					if (!empty($credit) && !empty($source)) {
+						$credit_line .= ' / ';
+					}
+
+					$credit_line .= trim($source);
+
+					$html .= '<div class="grove-photo-credit">';
+					$html .= esc_html($credit_line);
+					$html .= '</div>';
+				}
+
+				if (!empty($caption)) {
+
+					$html .= '<div class="grove-photo-caption">';
+					$html .= esc_html($caption);
+					$html .= '</div>';
+
+				}
+
+				$html .= '</div>';
+			}
+
+			return $html;
 		}
 
 		public static function update_existing_post($post_id, $url)
@@ -207,14 +354,7 @@ if (!class_exists('WPeMatico_functions')) {
 
 			}
 
-			if (!empty($image)) {
-
-				$prepend .=
-					'<figure class="wp-block-image" style="margin-bottom:1.5em;">' .
-					'<img src="' . esc_url($image) . '" alt="' . esc_attr($image_alt) . '">' .
-					'</figure>';
-
-			}
+			$prepend .= self::build_featured_figure($xpath);
 
 			$body = $prepend . "\n\n" . $body;
 
@@ -229,6 +369,7 @@ if (!class_exists('WPeMatico_functions')) {
 				'post_title' => $title,
 				'post_content' => $body,
 			));
+			self::update_featured_image($post_id, $image);
 			
 			self::sync_grove_tags($post_id, $xpath);
 			self::rn_debug("Updated post {$post_id}");
